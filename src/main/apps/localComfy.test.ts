@@ -553,6 +553,15 @@ describe('a run from an app page', () => {
     expect(comfy.calls(`/view?${new URLSearchParams(CUTOUT)}`)).toHaveLength(1)
   })
 
+  it('forwards object_info requests with URL-encoded node names containing spaces', async () => {
+    const rawSpace = await localFetch({ path: '/object_info/Video Slice' })
+    const encodedSpace = await localFetch({ path: '/object_info/Video%20Slice' })
+
+    expect(rawSpace.status).toBe(200)
+    expect(encodedSpace.status).toBe(200)
+    expect(comfy.calls('/object_info/Video%20Slice')).toHaveLength(2)
+  })
+
   it('can be taken out of the queue and stopped', async () => {
     await startARun()
 

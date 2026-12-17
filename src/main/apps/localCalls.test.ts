@@ -59,6 +59,26 @@ describe('what an app page may ask the ComfyUI on this computer', () => {
     })
   })
 
+  it('reads node info when the node class name contains internal spaces or %20', () => {
+    expect(readLocalCall({ path: '/object_info/Video Slice' })).toEqual({
+      kind: 'object-info',
+      node: 'Video Slice'
+    })
+    expect(readLocalCall({ path: '/object_info/Video%20Slice' })).toEqual({
+      kind: 'object-info',
+      node: 'Video Slice'
+    })
+    expect(readLocalCall({ path: '/object_info/A' })).toEqual({
+      kind: 'object-info',
+      node: 'A'
+    })
+    const maxLenNode = `A${'b'.repeat(126)}C`
+    expect(readLocalCall({ path: `/object_info/${maxLenNode}` })).toEqual({
+      kind: 'object-info',
+      node: maxLenNode
+    })
+  })
+
   it('reads which run a result file came from, kept apart from the file', () => {
     expect(readLocalCall({ path: `/view?filename=a.png&prompt_id=${RUN}` })).toEqual({
       kind: 'view',
@@ -135,6 +155,23 @@ describe('what an app page may not ask', () => {
     '/history/a/b',
     '/object_info/..',
     '/object_info/%2e%2e',
+    '/object_info/',
+    '/object_info/ ',
+    '/object_info/%20',
+    '/object_info/ Video Slice',
+    '/object_info/Video Slice ',
+    '/object_info/%20VideoSlice',
+    '/object_info/VideoSlice%20',
+    '/object_info/Video/Slice',
+    '/object_info/Video%2FSlice',
+    '/object_info/Video\\Slice',
+    '/object_info/Video%5cSlice',
+    '/object_info/Video%2eSlice',
+    '/object_info/Video\tSlice',
+    '/object_info/Video\nSlice',
+    '/object_info/Video\0Slice',
+    '/object_info/Video Slice#/free',
+    `/object_info/${'A'.repeat(129)}`,
     '/view/../queue',
     '/queue\\..\\free',
     `/history/${RUN}#/free`
@@ -142,18 +179,23 @@ describe('what an app page may not ask', () => {
     expect(readLocalCall({ path })).toBeNull()
   })
 
-  it.each(['/free', '/history', '/userdata/x', '/upload/mask', '/view', '/object_info/Node'])(
-    'refuses POST %s',
-    (path) => {
-      expect(
-        readLocalCall({
-          method: 'POST',
-          path,
-          body: JSON.stringify({ prompt: {}, delete: [RUN], prompt_id: RUN, clear: true })
-        })
-      ).toBeNull()
-    }
-  )
+  it.each([
+    '/free',
+    '/history',
+    '/userdata/x',
+    '/upload/mask',
+    '/view',
+    '/object_info/Node',
+    '/object_info/Video Slice'
+  ])('refuses POST %s', (path) => {
+    expect(
+      readLocalCall({
+        method: 'POST',
+        path,
+        body: JSON.stringify({ prompt: {}, delete: [RUN], prompt_id: RUN, clear: true })
+      })
+    ).toBeNull()
+  })
 
   it.each(['PUT', 'DELETE', 'PATCH', 'get', 42, null])('refuses the method %j', (method) => {
     expect(readLocalCall({ method, path: '/queue' })).toBeNull()

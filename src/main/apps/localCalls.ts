@@ -3,8 +3,10 @@ export const MAX_JSON_BODY_CHARS = 4_000_000
 export const UPLOAD_SUBFOLDER = 'comfy-apps'
 
 const PATHNAME = /^(\/[A-Za-z0-9_.+-]+){1,2}$/
+const OBJECT_INFO_PREFIX = '/object_info/'
+const MAX_ENCODED_NODE_CLASS_CHARS = 384
 const PROMPT_ID = /^[A-Za-z0-9-]{1,64}$/
-const NODE_CLASS = /^[A-Za-z0-9_][A-Za-z0-9_.+-]{0,127}$/
+const NODE_CLASS = /^[A-Za-z0-9_](?:[A-Za-z0-9_. +-]{0,126}[A-Za-z0-9_.+-])?$/
 const FILE_NAME = /^[^\\/\0]{1,255}$/
 const SUBFOLDER = /^[^\0]{0,255}$/
 const UPLOAD_NAME =
@@ -67,12 +69,24 @@ function withRunOf(call: LocalCall | null, promptId: string | null): LocalCall |
   return PROMPT_ID.test(promptId) ? { ...call, promptId } : null
 }
 
+function objectInfoNode(pathname: string): string | null {
+  if (!pathname.startsWith(OBJECT_INFO_PREFIX)) return null
+  const raw = pathname.slice(OBJECT_INFO_PREFIX.length)
+  if (raw.length === 0 || raw.length > MAX_ENCODED_NODE_CLASS_CHARS) return null
+  const node = raw.replaceAll('%20', ' ')
+  return NODE_CLASS.test(node) ? node : null
+}
+
 function readGet(pathname: string, query: URLSearchParams): LocalCall | null {
+  if (pathname.startsWith(OBJECT_INFO_PREFIX)) {
+    const node = objectInfoNode(pathname)
+    return node ? { kind: 'object-info', node } : null
+  }
+  if (!PATHNAME.test(pathname)) return null
   if (pathname === '/queue') return { kind: 'queue' }
   if (pathname === '/view') return withRunOf(viewCall(query), query.get('prompt_id'))
   const [, area, name = ''] = pathname.split('/')
   if (area === 'history' && PROMPT_ID.test(name)) return { kind: 'history', promptId: name }
-  if (area === 'object_info' && NODE_CLASS.test(name)) return { kind: 'object-info', node: name }
   return null
 }
 
@@ -118,10 +132,9 @@ export function readLocalCall(raw: unknown): LocalCall | null {
   if (typeof path !== 'string') return null
   const queryAt = path.indexOf('?')
   const pathname = queryAt < 0 ? path : path.slice(0, queryAt)
-  if (!PATHNAME.test(pathname)) return null
   const query = new URLSearchParams(queryAt < 0 ? '' : path.slice(queryAt + 1))
   if (method === 'GET') return readGet(pathname, query)
-  if (method === 'POST') return readPost(pathname, body, fileName)
+  if (method === 'POST') return PATHNAME.test(pathname) ? readPost(pathname, body, fileName) : null
   return null
 }
 
